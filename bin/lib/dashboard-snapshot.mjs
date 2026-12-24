@@ -33,6 +33,17 @@ export function pickActiveTask(tasks, selectedTaskId = null) {
   );
 }
 
+// Orca drops a panel message over 1 MiB, and ~/.orca-colab/tasks keeps every task ever run, so the snapshot
+// carries the running tasks, the one whose output is shown and only the newest finished ones.
+export const SNAPSHOT_FINISHED_TASKS = 50;
+
+export function snapshotTasks(tasks, activeTask = null, limit = SNAPSHOT_FINISHED_TASKS) {
+  let finished = 0;
+  return tasks.filter(
+    (t) => t.status === "running" || t.id === activeTask?.id || finished++ < limit,
+  );
+}
+
 export function readProvisioningLock(homeDir = os.homedir()) {
   const lockFile = path.join(getColabPaths(homeDir).baseDir, "assign.lock");
   if (!existsSync(lockFile)) {
@@ -297,7 +308,8 @@ export class DashboardSnapshotBuilder {
       recentlyEnded: listRecentSessionEnds(homeDir),
       credits: creditsByAccount[defaultAccount],
       creditsByAccount,
-      tasks,
+      tasks: snapshotTasks(tasks, activeTask),
+      totalTasks: tasks.length,
       activeTaskOutput,
       rates,
     };
