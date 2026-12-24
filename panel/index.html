@@ -2556,7 +2556,8 @@
           filterBarEl.innerHTML = [
             `<button class="${!curFilter ? "primary" : "ghost"}" style="padding:2px 8px;font-size:10.5px;flex-shrink:0" onclick="window.__setTaskFilterSession(null)">All (${snap.totalTasks ?? allTasks.length})</button>`,
             ...filterSessions.map((sName) => {
-              const count = allTasks.filter((t) => t.sessionName === sName).length;
+              const count =
+                snap.taskCountBySession?.[sName] ?? allTasks.filter((t) => t.sessionName === sName).length;
               const shortId = sName.replace(/^orca-colab-/, "");
               const gName = (sessionGpuMap.get(sName) || "GPU").replace(/^Tesla |^NVIDIA /, "");
               const isAct = activeSessionNames.includes(sName);
