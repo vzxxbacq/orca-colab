@@ -106,6 +106,8 @@ test("up refuses a new runtime once the estimated monthly use has reached the bu
   assert.deepEqual(assigned, []);
   assert.deepEqual(listSessions(tmpHome), []);
 
+  // The panel action reads the real clock, and the seeded use counts only in its own month.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(NOW) });
   await assert.rejects(
     () => createPanelActions({ homeDir: tmpHome }).startSession({ gpu: "T4" }),
     /about 19\.6 of 19\.6 CU used this month \(estimate\)\. No new runtime was started\. Raise the monthly budget under Guardrails & CU/,

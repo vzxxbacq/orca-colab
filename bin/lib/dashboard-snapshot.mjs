@@ -33,15 +33,37 @@ export function pickActiveTask(tasks, selectedTaskId = null) {
   );
 }
 
-// Orca drops a panel message over 1 MiB, and ~/.orca-colab/tasks keeps every task ever run, so the snapshot
-// carries the running tasks, the one whose output is shown and only the newest finished ones.
+// Orca drops a panel message over 1 MiB, and ~/.orca-colab/tasks keeps finished tasks until the user clears them,
+// so the snapshot carries the running tasks, the one whose output is shown and only the newest finished ones.
 export const SNAPSHOT_FINISHED_TASKS = 50;
+// The panel lists 15 tasks and offers a filter for every session plus the two latest ones that are gone.
+const FILTERED_LIST_TASKS = 15;
+const PAST_SESSION_FILTERS = 2;
+const SNAPSHOT_COMMAND_CHARS = 1000;
 
-export function snapshotTasks(tasks, activeTask = null, limit = SNAPSHOT_FINISHED_TASKS) {
+function taskForPanel({ env: _env, ...task }) {
+  const line = task.command.join(" ");
+  return line.length > SNAPSHOT_COMMAND_CHARS
+    ? { ...task, command: [`${line.slice(0, SNAPSHOT_COMMAND_CHARS)}…`] }
+    : task;
+}
+
+// `tasks` is newest first, as listTasks returns it.
+export function snapshotTasks(tasks, { activeTask = null, sessionNames = [] } = {}) {
+  const taskCountBySession = Object.fromEntries(sessionNames.map((name) => [name, 0]));
+  let pastSessions = 0;
   let finished = 0;
-  return tasks.filter(
-    (t) => t.status === "running" || t.id === activeTask?.id || finished++ < limit,
-  );
+  const kept = tasks.filter((t) => {
+    if (t.sessionName && !(t.sessionName in taskCountBySession) && pastSessions < PAST_SESSION_FILTERS) {
+      taskCountBySession[t.sessionName] = 0;
+      pastSessions += 1;
+    }
+    const inFilteredList =
+      t.sessionName in taskCountBySession && ++taskCountBySession[t.sessionName] <= FILTERED_LIST_TASKS;
+    if (t.status === "running" || t.id === activeTask?.id) return true;
+    return ++finished <= SNAPSHOT_FINISHED_TASKS || inFilteredList;
+  });
+  return { tasks: kept.map(taskForPanel), totalTasks: tasks.length, taskCountBySession };
 }
 
 export function readProvisioningLock(homeDir = os.homedir()) {
@@ -308,8 +330,7 @@ export class DashboardSnapshotBuilder {
       recentlyEnded: listRecentSessionEnds(homeDir),
       credits: creditsByAccount[defaultAccount],
       creditsByAccount,
-      tasks: snapshotTasks(tasks, activeTask),
-      totalTasks: tasks.length,
+      ...snapshotTasks(tasks, { activeTask, sessionNames: sessions.map((s) => s.name) }),
       activeTaskOutput,
       rates,
     };
